@@ -1,0 +1,199 @@
+@echo off
+setlocal EnableExtensions EnableDelayedExpansion
+title Menu de Atalhos - TI
+
+REM ==============================
+REM [CONFIGURAÇÕES]
+REM ==============================
+REM (Opcional) Forçar execução como Administrador? (0 = não, 1 = sim)
+set NEED_ADMIN=0
+
+REM (Opcional) Ativar log? (0 = não, 1 = sim)
+set ENABLE_LOG=1
+set LOG_DIR=%~dp0logs
+set LOG_FILE=%LOG_DIR%\menu-atalhos_%DATE:/=-%_%TIME::=-%.log
+
+REM ==============================
+REM [CORE - NÃO ALTERAR]
+REM ==============================
+if "%NEED_ADMIN%"=="1" call :EnsureAdmin || exit /b 1
+if "%ENABLE_LOG%"=="1" call :InitLog
+
+:MAIN_MENU
+cls
+call :Header
+
+echo  [1] Abrir Outlook
+echo  [2] Abrir SharePoint (Intranet)
+echo  [3] Abrir Pasta de Rede (\\servidor\compartilhamento)
+echo  [4] Reiniciar Spooler de Impressão
+echo  [5] Teste de Conectividade (Ping Servidor)
+echo  [6] Abrir WhatsApp Desktop
+echo  [7] Executar Script PowerShell (Ex.: coletar inventário)
+echo  [8] Mapear Unidade de Rede (F:)
+echo  [9] Abrir Gerenciamento de Computador
+echo.
+echo  [0] Sair
+echo.
+REM Use apenas dígitos listados em /C
+choice /C 1234567890 /N /M "Escolha uma opcao: "
+
+set "opt=%errorlevel%"
+
+REM Mapeamento: CHOICE retorna 1 para o primeiro caractere em /C, etc.
+if %opt%==10 goto EXIT
+
+if %opt%==1  goto OPT_1
+if %opt%==2  goto OPT_2
+if %opt%==3  goto OPT_3
+if %opt%==4  goto OPT_4
+if %opt%==5  goto OPT_5
+if %opt%==6  goto OPT_6
+if %opt%==7  goto OPT_7
+if %opt%==8  goto OPT_8
+if %opt%==9  goto OPT_9
+
+goto MAIN_MENU
+
+REM ==============================
+REM [AÇÕES - EDITE A PARTIR DAQUI]
+REM ==============================
+
+:OPT_1
+call :Log "Abrindo Outlook"
+start "" "%ProgramFiles%\Microsoft Office\root\Office16\OUTLOOK.EXE" || start "" outlook.exe
+call :PauseAndBack
+goto :eof
+
+:OPT_2
+call :Log "Abrindo SharePoint (Intranet)"
+start "" "https://lualalimentos.sharepoint.com"
+call :PauseAndBack
+goto :eof
+
+:OPT_3
+call :Log "Abrindo pasta de rede"
+start "" "\\servidor\compartilhamento"
+call :PauseAndBack
+goto :eof
+
+:OPT_4
+call :Log "Reiniciando Spooler de Impressao"
+REM Para: net stop/start spooler (requer admin)
+net stop spooler >nul 2>&1
+net start spooler >nul 2>&1
+if %errorlevel%==0 (
+  echo Spooler reiniciado com sucesso.
+  call :Log "Spooler reiniciado."
+) else (
+  echo Falha ao reiniciar o Spooler (tente executar como Administrador).
+  call :Log "Falha ao reiniciar Spooler."
+)
+call :PauseAndBack
+goto :eof
+
+:OPT_5
+call :Log "Ping servidor"
+set "REDE=192.168.1.11"
+echo Testando ping para %REDE% ...
+ping -n 4 %REDE%
+set "REDE2=192.168.1.28"
+echo Testando ping para %REDE2% ...
+ping -n 4 %REDE2%
+call :PauseAndBack
+goto :eof
+
+:OPT_6
+call :Log "Abrindo WhatsApp Desktop"
+REM Caminhos comuns:
+if exist "%LOCALAPPDATA%\WhatsApp\WhatsApp.exe" (
+  start "" "%LOCALAPPDATA%\WhatsApp\WhatsApp.exe"
+) else (
+  start "" "ms-windows-store://pdp/?productid=9NKSQGP7F2NH" 
+  echo WhatsApp Desktop nao encontrado. Abrir a Microsoft Store.
+)
+call :PauseAndBack
+goto :eof
+
+:OPT_7
+call :Log "Executando script PowerShell (inventario)"
+REM Exemplo: executar um .ps1 localizado na mesma pasta
+set "PS1=%~dp0scripts\inventario.ps1"
+if not exist "%PS1%" (
+  echo Script nao encontrado: %PS1%
+  call :Log "PS1 ausente: %PS1%"
+) else (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%PS1%"
+)
+call :PauseAndBack
+goto :eof
+
+:OPT_8
+cls
+cd \\servcontrol\NETLOGON
+net use f: /delete
+net use f: \\192.168.1.11\Dados /yes
+net use y: /delete
+net use z: /delete
+echo Diretório F mapeado!
+call :PauseAndBack
+goto :eof
+
+:OPT_9
+call :Log "Abrindo Gerenciamento de tarefas"
+start "" taskmgr
+call :MAIN_MENU
+goto :eof
+
+REM ==============================
+REM [SAIR]
+REM ==============================
+:EXIT
+call :Log "Saindo do menu"
+echo Encerrando...
+timeout /t 1 >nul
+endlocal
+exit /b
+
+REM ==============================
+REM [FUNCOES COMUNS - NÃO ALTERAR]
+REM ==============================
+:Header
+echo ==================================================
+echo                 MENU DE ATALHOS - TI
+echo ==================================================
+echo  Usuario: %USERNAME%   Host: %COMPUTERNAME%
+echo  Data/Hora: %DATE% %TIME%
+echo ==================================================
+echo.
+goto :eof
+
+:PauseAndBack
+echo.
+echo Pressione qualquer tecla para voltar ao menu...
+pause >nul
+goto :eof
+
+:EnsureAdmin
+REM Verifica privilegios admin tentando acessar a sessao de rede
+>nul 2>&1 net session
+if %errorlevel%==0 (
+  REM Ja eh admin
+  exit /b 0
+) else (
+  echo Solicitando elevacao (UAC)...
+  powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+  exit /b 1
+)
+
+:InitLog
+if not exist "%LOG_DIR%" mkdir "%LOG_DIR%" >nul 2>&1
+call :Log "===== Inicio do log ====="
+goto :eof
+
+:Log
+if "%ENABLE_LOG%"=="1" (
+  set "ts=%DATE% %TIME%"
+  echo [%ts%] %~1>>"%LOG_FILE%"
+)
+goto :eof
